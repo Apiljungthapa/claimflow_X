@@ -1,0 +1,18 @@
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+# Secrets / local
+.env
+*.log
+Backend/jar.txt
+Backend/old_jar.txt
+
+# Frontend (future)
+node_modules/
+dist/
