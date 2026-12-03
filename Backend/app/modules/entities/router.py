@@ -49,7 +49,7 @@ async def get_entity(entity_id: uuid.UUID, actor: OrgAdmin, db: DbSession):
 @router.get(
     "/{entity_id}/users",
     response_model=Page[UserListItem],
-    summary="Users of an entity with role and reporting manager (admin: own entity only)",
+    summary="Users of an entity with role and reporting manager",
 )
 async def list_entity_users(
     entity_id: uuid.UUID,

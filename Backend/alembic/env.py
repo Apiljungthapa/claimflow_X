@@ -15,6 +15,7 @@ import app.modules.expense.models  # noqa: F401
 import app.modules.events.models  # noqa: F401
 import app.modules.forms.models  # noqa: F401
 import app.modules.approval.models  # noqa: F401
+import app.modules.teams.models  # noqa: F401
 
 config = context.config
 if config.config_file_name:

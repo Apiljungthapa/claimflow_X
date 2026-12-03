@@ -14,7 +14,6 @@ class Role(str, enum.Enum):
     EMPLOYEE = "EMPLOYEE"
     MANAGER = "MANAGER"
     FINANCE = "FINANCE"
-    ADMIN = "ADMIN"  # manages users inside their own entity
     SUPER_ADMIN = "SUPER_ADMIN"  # platform level: manages all entities and users
 
 

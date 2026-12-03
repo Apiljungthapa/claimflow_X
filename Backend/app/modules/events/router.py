@@ -53,14 +53,14 @@ async def get_event(event_id: uuid.UUID, user: CurrentUser, db: DbSession):
     return await EventService(db, user).get_event(event_id)
 
 
-@events_router.patch("/{event_id}", response_model=EventDetailOut, summary="Update / cancel event (organiser or admin)")
+@events_router.patch("/{event_id}", response_model=EventDetailOut, summary="Update / cancel event (organiser or super admin)")
 async def update_event(event_id: uuid.UUID, body: EventUpdate, user: CurrentUser, db: DbSession):
     return await EventService(db, user).update_event(event_id, body)
 
 
 @events_router.put(
     "/{event_id}/participants", response_model=EventDetailOut,
-    summary="Replace the participant list (organiser or admin)",
+    summary="Replace the participant list (organiser or super admin)",
 )
 async def set_participants(event_id: uuid.UUID, body: ParticipantsSet, user: CurrentUser, db: DbSession):
     return await EventService(db, user).set_participants(event_id, body.user_ids)

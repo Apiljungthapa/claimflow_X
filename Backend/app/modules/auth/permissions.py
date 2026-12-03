@@ -1,8 +1,7 @@
 """
 Role-based access policy for organisation management (entities + users).
 
-    SUPER_ADMIN  - all entities, all users, can assign any role (incl. ADMIN / SUPER_ADMIN)
-    ADMIN        - only their own entity; can create/edit EMPLOYEE, MANAGER, FINANCE users
+    SUPER_ADMIN  - all entities, all users, can assign any role (incl. SUPER_ADMIN)
     others       - no access to management endpoints
 """
 import uuid
@@ -10,11 +9,10 @@ import uuid
 from app.modules.auth.models import Role, User
 from app.shared.exceptions import ForbiddenError
 
-ORG_ADMIN_ROLES = (Role.SUPER_ADMIN, Role.ADMIN)
+ORG_ADMIN_ROLES = (Role.SUPER_ADMIN,)
 
 ASSIGNABLE_ROLES: dict[Role, tuple[Role, ...]] = {
-    Role.SUPER_ADMIN: (Role.EMPLOYEE, Role.MANAGER, Role.FINANCE, Role.ADMIN, Role.SUPER_ADMIN),
-    Role.ADMIN: (Role.EMPLOYEE, Role.MANAGER, Role.FINANCE),
+    Role.SUPER_ADMIN: (Role.EMPLOYEE, Role.MANAGER, Role.FINANCE, Role.SUPER_ADMIN),
 }
 
 

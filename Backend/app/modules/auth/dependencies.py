@@ -54,7 +54,7 @@ ClientInfoDep = Annotated[ClientInfo, Depends(get_client_info)]
 
 
 def require_roles(*roles: Role) -> Callable:
-    """Usage: dependencies=[Depends(require_roles(Role.ADMIN))]"""
+    """Usage: dependencies=[Depends(require_roles(Role.SUPER_ADMIN))]"""
 
     async def checker(user: CurrentUser) -> User:
         if user.role not in roles:

@@ -261,6 +261,8 @@ class ClaimOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
     id: uuid.UUID
+    claim_no: int
+    reference: str = Field(examples=["XP-1021"])
     title: str
     description: str | None = None
     entity_id: uuid.UUID

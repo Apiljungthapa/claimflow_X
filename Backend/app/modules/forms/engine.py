@@ -267,6 +267,12 @@ def compile_form(fields: list[FormField]) -> CompiledForm:
                 errors.append(FormIssue(field=f.key, message=f"{cond_name} cannot refer to the field itself"))
             elif cond_name == "visible_if":
                 deps[f.key].add(owner)
+        if f.duplicate_check_field:
+            other = by_key.get(f.duplicate_check_field)
+            if other is None or other.key == f.key:
+                errors.append(FormIssue(field=f.key, message=f"duplicate_check_field refers to unknown field '{f.duplicate_check_field}'"))
+            elif other.type not in (FieldType.DROPDOWN, FieldType.TEXT, FieldType.DATE):
+                errors.append(FormIssue(field=f.key, message="duplicate_check_field must be a dropdown, text or date field"))
 
     order, cycle = _topo_sort(deps)
     if cycle:
@@ -286,8 +292,10 @@ def _check_field(f: FormField) -> list[FormIssue]:
 
     if f.type in NO_VALUE_TYPES | {FieldType.CALCULATED} and (f.required or f.required_if):
         err(f"A {f.type.value.replace('_', ' ')} field can't be required")
-    if f.is_claim_amount and f.type != FieldType.AMOUNT:
-        err("Only an Amount field can be the claim amount")
+    if f.is_claim_amount and not (
+        f.type == FieldType.AMOUNT or (f.type == FieldType.CALCULATED and f.result_type == "amount")
+    ):
+        err("Only an Amount field or a Calculated field with result_type 'amount' can be the claim amount")
     if f.type == FieldType.DROPDOWN or f.type == FieldType.EXPENSE_TYPE_CHECKLIST:
         if not f.options:
             err("Add at least one option")
@@ -297,12 +305,26 @@ def _check_field(f: FormField) -> list[FormIssue]:
         err("Calculated fields need a formula")
     if f.min_value is not None and f.max_value is not None and f.min_value > f.max_value:
         err("min_value is greater than max_value")
+    if f.total_must_match_claim_amount and f.type not in (FieldType.EXPENSE_TABLE, FieldType.PARTICIPANT_AMOUNTS):
+        err("Only an expense table or participant amounts field can be matched to the claim amount")
+    if (f.team_picker or f.duplicate_check_field) and f.type != FieldType.PARTICIPANT_AMOUNTS:
+        err("Team picking and duplicate checks are only for participant amounts fields")
     if f.type == FieldType.EXPENSE_TABLE:
         cols = f.columns or DEFAULT_EXPENSE_COLUMNS
         if len({c.key for c in cols}) != len(cols):
             err("Column keys must be unique")
         if not any(c.type == "amount" for c in cols):
             err("The expense table needs an Amount column")
+        for c in cols:
+            if c.type == "dropdown":
+                if not c.options:
+                    err(f"Column '{c.label}': add at least one option")
+                elif len({o.value for o in c.options}) != len(c.options):
+                    err(f"Column '{c.label}': option values must be unique")
+            elif c.options:
+                err(f"Column '{c.label}': options are only for dropdown columns")
+            if c.type != "file" and (c.accept or c.max_files):
+                err(f"Column '{c.label}': accept / max_files are only for file columns")
         if f.min_rows is not None and f.max_rows is not None and f.min_rows > f.max_rows:
             err("min_rows is greater than max_rows")
     return errs
@@ -397,13 +419,21 @@ def evaluate(form: CompiledForm, raw: dict[str, Any], context: dict[str, Any]) -
         if required[f.key] and _empty(values[f.key]) and not any(e.field == f.key for e in errors):
             errors.append(FormIssue(field=f.key, message=f"{f.label} is required"))
 
-    # cross-field: expense table grand total = claimed amount
+    # the claim amount (typed or calculated) must be positive
     claim_amount = values.get(form.claim_amount_key) if form.claim_amount_key else None
+    if (form.claim_amount_key and visible[form.claim_amount_key] and claim_amount is not None
+            and not isinstance(claim_amount, bool) and claim_amount <= 0
+            and not any(e.field == form.claim_amount_key for e in errors)):
+        f = form.by_key[form.claim_amount_key]
+        errors.append(FormIssue(field=f.key, message=f"{f.label} must be greater than 0"))
+
+    # cross-field: expense table grand total = claimed amount
     for f in form.fields:
-        if f.type == FieldType.EXPENSE_TABLE and f.total_must_match_claim_amount and visible[f.key]:
+        if f.type in (FieldType.EXPENSE_TABLE, FieldType.PARTICIPANT_AMOUNTS) and f.total_must_match_claim_amount and visible[f.key]:
             total = scope.get(f"{f.key}_total")
             if claim_amount is not None and values[f.key] and total != claim_amount:
-                errors.append(FormIssue(field=f.key, message=f"Grand total ({total}) must match the claimed amount ({claim_amount})"))
+                what = "Grand total" if f.type == FieldType.EXPENSE_TABLE else "Participant amounts"
+                errors.append(FormIssue(field=f.key, message=f"{what} ({total}) must match the claimed amount ({claim_amount})"))
 
     return Evaluation(values=values, visible=visible, required=required, errors=errors)
 
@@ -518,6 +548,13 @@ def _clean_participants(v: Any) -> tuple[list[dict], list[str]]:
             except ValueError:
                 problems.append(f"Row {i}: invalid user_id")
                 user_id = None
+        team_id = raw.get("team_id")
+        if team_id:
+            try:
+                team_id = str(uuid.UUID(str(team_id)))
+            except ValueError:
+                problems.append(f"Row {i}: invalid team_id")
+                team_id = None
         if not name and not user_id:
             continue  # blank row
         try:
@@ -527,7 +564,7 @@ def _clean_participants(v: Any) -> tuple[list[dict], list[str]]:
         except (ValueError, InvalidOperation):
             problems.append(f"Row {i}: invalid amount")
             amount = None
-        rows.append({"name": name[:150], "user_id": user_id, "amount": amount})
+        rows.append({"name": name[:150], "user_id": user_id, "team_id": team_id or None, "amount": amount})
     if len(rows) > 500:
         problems.append("At most 500 people")
     return rows, problems
@@ -544,6 +581,8 @@ def _clean_table(f: FormField, v: Any) -> tuple[list[dict], list[str]]:
         row = {}
         for c in cols:
             cell = raw.get(c.key)
+            if c.type == "file" and isinstance(cell, list):
+                cell = [str(x).strip() for x in cell if str(x).strip()]
             if _empty(cell) or str(cell).strip() == "":
                 if c.required:
                     problems.append(f"Row {i}: {c.label} is required")
@@ -557,6 +596,18 @@ def _clean_table(f: FormField, v: Any) -> tuple[list[dict], list[str]]:
                         problems.append(f"Row {i}: {c.label} cannot be negative")
                 elif c.type == "date":
                     row[c.key] = date.fromisoformat(str(cell)[:10]).isoformat()
+                elif c.type == "dropdown":
+                    value = str(cell).strip()
+                    if value not in {o.value for o in c.options or []}:
+                        problems.append(f"Row {i}: {c.label} must be one of the listed options")
+                        value = None
+                    row[c.key] = value
+                elif c.type == "file":
+                    refs = cell if isinstance(cell, list) else [str(cell).strip()]
+                    limit = c.max_files or 5
+                    if len(refs) > limit:
+                        problems.append(f"Row {i}: at most {limit} files for {c.label}")
+                    row[c.key] = refs[:limit]
                 else:
                     row[c.key] = str(cell).strip()[:500]
             except (ValueError, InvalidOperation):

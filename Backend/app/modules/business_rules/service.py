@@ -53,7 +53,7 @@ class BusinessRulesService:
 
     async def update(self, entity_id: uuid.UUID | None, data: BusinessRulesUpdate) -> BusinessRulesOut:
         if self.actor.role not in ORG_ADMIN_ROLES:
-            raise ForbiddenError("Only admins can change business rules")
+            raise ForbiddenError("Only super admins can change business rules")
         entity_id = await self._resolve_entity(entity_id)
 
         values = data.model_dump()

@@ -29,7 +29,7 @@ from app.shared.utils import Page, PageParamsDep
 
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 SuperAdmin = Annotated[User, Depends(require_roles(Role.SUPER_ADMIN))]
-FinanceViewer = Annotated[User, Depends(require_roles(Role.SUPER_ADMIN, Role.ADMIN, Role.FINANCE))]
+FinanceViewer = Annotated[User, Depends(require_roles(Role.SUPER_ADMIN, Role.FINANCE))]
 
 gl_router = APIRouter(prefix="/gl-accounts", tags=["GL Accounts"])
 categories_router = APIRouter(tags=["Categories, Tags & Subcategories"])
@@ -55,7 +55,7 @@ async def update_gl_account(gl_id: uuid.UUID, body: GLAccountUpdate, actor: Supe
 # ---------------------------------------------------------------- categories
 @categories_router.get(
     "/expense-categories", response_model=list[CategoryOut],
-    summary="Categories (employees/admins: only their entity's)",
+    summary="Categories (non-super-admins: only their entity's)",
 )
 async def list_categories(user: CurrentUser, db: DbSession, include_inactive: bool = False):
     return await CategoryService(db, user).list(include_inactive=include_inactive)
@@ -125,6 +125,6 @@ async def my_claims(user: CurrentUser, db: DbSession, params: PageParamsDep, sta
     return await ClaimService(db, user).list_mine(params, status=status)
 
 
-@claims_router.get("/{claim_id}", response_model=ClaimOut, summary="One claim with its form values (claimant / admin / finance)")
+@claims_router.get("/{claim_id}", response_model=ClaimOut, summary="One claim with its form values (claimant / super admin / finance)")
 async def get_claim(claim_id: uuid.UUID, user: CurrentUser, db: DbSession):
     return await ClaimService(db, user).get(claim_id)

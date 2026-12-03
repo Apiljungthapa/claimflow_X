@@ -35,7 +35,7 @@ WF = "/approval-workflows"
 
 
 # ------------------------------------------------------------- workflows
-@router.get(WF, response_model=list[WorkflowOut], summary="Workflows (admin: own entity, super admin: all or ?entity_id)")
+@router.get(WF, response_model=list[WorkflowOut], summary="Workflows (all, or filter by ?entity_id)")
 async def list_workflows(svc: Svc, entity_id: EntityParam = None):
     return await svc.list_workflows(entity_id)
 

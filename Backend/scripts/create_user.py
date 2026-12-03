@@ -2,7 +2,7 @@
 Create a user from the command line (there is no public sign-up).
 
     python -m scripts.create_user --email admin@company.com --username admin \
-        --name "System Admin" --role ADMIN
+        --name "System Admin" --role SUPER_ADMIN
 (password is prompted securely)
 """
 import argparse

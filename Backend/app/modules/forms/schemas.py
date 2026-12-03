@@ -46,8 +46,15 @@ class Option(BaseModel):
 class TableColumn(BaseModel):
     key: str = Field(pattern=KEY_PATTERN)
     label: str = Field(min_length=1, max_length=100)
-    type: Literal["text", "number", "amount", "date"] = "text"
+    type: Literal["text", "number", "amount", "date", "dropdown", "file"] = "text"
     required: bool = False
+    # dropdown
+    options: list[Option] | None = Field(default=None, max_length=100, description="dropdown columns only",
+                                         examples=[[{"value": "travel", "label": "Travel"}]])
+    # file (each row keeps its own attachments)
+    accept: list[str] | None = Field(default=None, max_length=20, description="file columns only",
+                                     examples=[["image/*", "application/pdf"]])
+    max_files: int | None = Field(default=None, ge=1, le=10, description="file columns only; default 5 per row")
 
 
 DEFAULT_EXPENSE_COLUMNS = [
@@ -78,7 +85,10 @@ class FormField(BaseModel):
     # number / amount
     min_value: Decimal | None = None
     max_value: Decimal | None = None
-    is_claim_amount: bool = Field(default=False, description="Amount field that becomes the claim amount (one per form)")
+    is_claim_amount: bool = Field(
+        default=False,
+        description="Becomes the claim amount (one per form): an Amount field, or a Calculated field with "
+                    "result_type 'amount'. Must be greater than 0 on submit.")
     # dropdown / expense_type_checklist
     options: list[Option] | None = Field(default=None, max_length=200)
     # calculated
@@ -88,7 +98,14 @@ class FormField(BaseModel):
     columns: list[TableColumn] | None = Field(default=None, max_length=20)
     min_rows: int | None = Field(default=None, ge=0, le=500)
     max_rows: int | None = Field(default=None, ge=1, le=500)
-    total_must_match_claim_amount: bool = False
+    total_must_match_claim_amount: bool = Field(
+        default=False, description="expense_table / participant_amounts: rows must add up to the claim amount")
+    # participant_amounts
+    team_picker: bool = Field(
+        default=False, description="Pick participants from teams: choosing a team adds all its members")
+    duplicate_check_field: str | None = Field(
+        default=None, pattern=KEY_PATTERN,
+        description="Warn when a person was already claimed for with the same value of this field (e.g. claimQuarter)")
     # file
     accept: list[str] | None = Field(default=None, max_length=20, examples=[["image/*", "application/pdf"]])
     max_files: int | None = Field(default=None, ge=1, le=20)

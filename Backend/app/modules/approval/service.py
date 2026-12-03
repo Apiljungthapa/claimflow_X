@@ -57,7 +57,7 @@ from app.shared.exceptions import BadRequestError, ConflictError, ForbiddenError
 logger = logging.getLogger(__name__)
 
 CLAIM_AMOUNT = "claimAmount"  # always usable in rule conditions
-APPROVER_ROLES = (Role.MANAGER, Role.FINANCE, Role.ADMIN, Role.SUPER_ADMIN)
+APPROVER_ROLES = (Role.MANAGER, Role.FINANCE, Role.SUPER_ADMIN)
 OPERATOR_TEXT = {"eq": "=", "neq": "≠", "gt": ">", "gte": "≥", "lt": "<", "lte": "≤"}
 
 
@@ -148,6 +148,8 @@ async def _rule_scope(
         scope[f.key] = value
         for suffix, derived in _derived(f, value).items():
             scope[f"{f.key}_{suffix}"] = derived
+    if compiled.claim_amount_key:
+        scope[compiled.claim_amount_key] = amount  # also when the claim amount is a calculated field
     return scope
 
 
@@ -302,7 +304,7 @@ class ApprovalService:
         self.db = db
         self.actor = actor
         if actor.role not in ORG_ADMIN_ROLES:
-            raise ForbiddenError("Only admins can manage approval workflows")
+            raise ForbiddenError("Only super admins can manage approval workflows")
 
     # ---------------------------------------------------------- workflows
     async def list_workflows(self, entity_id: uuid.UUID | None) -> list[WorkflowOut]:
@@ -558,5 +560,5 @@ class ApprovalService:
         if user is None or (user.entity_id != entity_id and not is_super_admin(user)):
             raise BadRequestError("Approver not found in this entity")
         if not user.is_active or user.role not in APPROVER_ROLES:
-            raise BadRequestError(f"{user.full_name} cannot approve claims (must be an active manager, finance or admin user)")
+            raise BadRequestError(f"{user.full_name} cannot approve claims (must be an active manager, finance or super admin user)")
         return user

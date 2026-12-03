@@ -15,7 +15,6 @@ async def s(api):
     s.B = await api.entity("SACA FSI")
     s.emp = await api.user("Priya Adhikari", "EMPLOYEE", s.A["id"])
     s.fin = await api.user("Fina Finance", "FINANCE", s.A["id"])
-    s.admin = await api.user("Asha Admin", "ADMIN", s.A["id"])
     s.mgr = await api.user("Manoj Manager", "MANAGER", s.A["id"])
     s.other = await api.user("Anil Karki", "EMPLOYEE", s.B["id"])
     s.cat = await api.category("Team Bonding", [s.A["id"]], budget_type="PER_PERSON", tags=[
@@ -81,7 +80,7 @@ class TestSaveAndVersions:
     async def test_empty_form_allowed(self, api, s):
         assert (await save(api, s, {"title": None, "fields": []}))["fields"] == []
 
-    @pytest.mark.parametrize("who,status", [("admin", 403), ("fin", 403), ("emp", 403)])
+    @pytest.mark.parametrize("who,status", [("mgr", 403), ("fin", 403), ("emp", 403)])
     async def test_only_super_admin_saves(self, api, s, who, status):
         await api.put(s.form_url, as_=getattr(s, who)["auth"], json=TEAM_BONDING_FORM, expect=status)
         await api.post(f"{s.form_url}/validate", as_=getattr(s, who)["auth"], json=TEAM_BONDING_FORM, expect=status)
@@ -127,10 +126,39 @@ BAD_DEFINITIONS = [
                                                                       {"key": "x", "label": "Y"}])], "unique"),
     ("min greater than max", [field("n", "number", min_value=10, max_value=1)], "greater than"),
     ("min rows greater than max", [field("t", "expense_table", min_rows=5, max_rows=2)], "greater than"),
+    ("team picker on text", [field("a", "text", team_picker=True)], "only for participant amounts"),
+    ("match total on number", [field("n", "number", total_must_match_claim_amount=True)], "matched to the claim amount"),
+    ("duplicate check unknown", [field("p", "participant_amounts", duplicate_check_field="zz")], "unknown field"),
+    ("duplicate check on number", [field("n", "number"), field("p", "participant_amounts", duplicate_check_field="n")],
+     "dropdown, text or date"),
 ]
 
 
 class TestValidation:
+    async def test_participant_team_settings(self, api, s):
+        options = [{"value": "Q1", "label": "Q1"}]
+        definition = form_with(
+            field("amount", "amount", is_claim_amount=True), field("quarter", "dropdown", options=options),
+            field("people", "participant_amounts", team_picker=True, total_must_match_claim_amount=True,
+                  duplicate_check_field="quarter"))
+        assert (await api.post(f"{s.form_url}/validate", json=definition, expect=200)).json() == {"valid": True, "errors": []}
+        saved = (await api.put(s.form_url, json=definition, expect=200)).json()
+        people = next(f for f in saved["fields"] if f["key"] == "people")
+        assert (people["team_picker"], people["duplicate_check_field"]) == (True, "quarter")
+
+        team_id = "8f0c7f8e-1b5a-4c11-9d7e-2a0f4b1c9e11"
+        body = {"values": {"amount": 300, "people": [{"name": "A", "team_id": team_id, "amount": 100},
+                                                     {"name": "B", "amount": 150}]}}
+        r = (await api.post(f"{s.form_url}/evaluate", as_=s.emp["auth"], json=body, expect=200)).json()
+        assert r["values"]["people"][0]["team_id"] == team_id and r["values"]["people"][1]["team_id"] is None
+        assert any(e["field"] == "people" and "Participant amounts (250" in e["message"] for e in r["errors"])
+        body["values"]["people"][1]["amount"] = 200
+        r = (await api.post(f"{s.form_url}/evaluate", as_=s.emp["auth"], json=body, expect=200)).json()
+        assert not any(e["field"] == "people" for e in r["errors"])
+        body["values"]["people"][1]["team_id"] = "nope"
+        r = (await api.post(f"{s.form_url}/evaluate", as_=s.emp["auth"], json=body, expect=200)).json()
+        assert any("invalid team_id" in e["message"] for e in r["errors"])
+
     async def test_valid_form(self, api, s):
         assert (await api.post(f"{s.form_url}/validate", json=TEAM_BONDING_FORM, expect=200)).json() == {"valid": True, "errors": []}
 
@@ -407,7 +435,8 @@ class TestClaimsWithForms:
 
     async def test_zero_claim_amount_rejected(self, api, s):
         await save(api, s, form_with(field("amt", "amount", is_claim_amount=True)))
-        await api.claim(s.emp["auth"], expect=400, category_id=s.cat["id"], form_values={"amt": 0})
+        r = await api.claim(s.emp["auth"], expect=422, category_id=s.cat["id"], form_values={"amt": 0})
+        assert r.json()["error"]["details"] == [{"field": "amt", "message": "amt must be greater than 0"}]
 
     async def test_entity_letterhead_available(self, api, s):
         entity = (await api.get(f"/entities/{s.A['id']}", expect=200)).json()

@@ -15,7 +15,7 @@ python -c "import secrets; print(secrets.token_urlsafe(64))"
 docker compose up -d postgres redis   # Postgres on :5433, Redis on :6379
 alembic upgrade head                  # create tables
 
-python -m scripts.create_user --email admin@company.com --username admin --name "Admin" --role ADMIN
+python -m scripts.create_user --email admin@company.com --username admin --name "Admin" --role SUPER_ADMIN
 
 uvicorn app.main:app --reload
 ```
@@ -50,7 +50,7 @@ from app.modules.auth import CurrentUser, Role, require_roles
 @router.get("/expenses")
 async def list_expenses(user: CurrentUser): ...
 
-@router.get("/admin/stats", dependencies=[Depends(require_roles(Role.ADMIN))])
+@router.get("/admin/stats", dependencies=[Depends(require_roles(Role.SUPER_ADMIN))])
 async def stats(): ...
 ```
 

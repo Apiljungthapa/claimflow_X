@@ -37,7 +37,7 @@ async def build_scenario(api) -> SimpleNamespace:
     s.B = await api.entity("SACA FSI", cost_center="CC-300")
     A, B = s.A["id"], s.B["id"]
 
-    s.admin = await api.user("Asha Admin", "ADMIN", A)
+    s.admin = await api.user("Asha Admin", "SUPER_ADMIN", A)
     s.fin = await api.user("Fina Finance", "FINANCE", A)
     s.fin_b = await api.user("Ben Finance", "FINANCE", B)
     s.mgr = await api.user("Manoj Manager", "MANAGER", A)
@@ -334,16 +334,16 @@ class TestReportAccess:
         headers = {} if who is None else (api.sa if who == "sa" else getattr(s, who)["auth"])
         await api.get(R + path.format(person=s.samrat["id"]), as_=headers, expect=status)
 
-    async def test_admin_without_entity_is_refused(self, api, s, client):
+    async def test_user_without_entity_is_refused(self, api, s, client):
         from app.modules.auth.models import Role, User
         from app.shared.database import SessionLocal
 
         async with SessionLocal() as db:
             orphan = User(email="orphan@claimflow-tests.com", username="orphan", full_name="Orphan",
-                          hashed_password="x", role=Role.ADMIN)
+                          hashed_password="x", role=Role.FINANCE)
             db.add(orphan)
             await db.commit()
-        await api.get(f"{R}/summary", as_=auth(orphan.id, "ADMIN"), expect=403)
+        await api.get(f"{R}/summary", as_=auth(orphan.id, "FINANCE"), expect=403)
 
 
 # ======================================================= data behind the report
@@ -359,8 +359,8 @@ class TestBudgetsApi:
         assert [x["tag"]["name"] for x in filtered] == ["Annual trip"]
 
     async def test_upsert_updates_same_row(self, api, s):
-        first = (await api.put("/budgets", as_=s.admin["auth"], json={"tag_id": s.tag["Local outing"], "amount": 800}, expect=200)).json()
-        again = (await api.put("/budgets", as_=s.admin["auth"], json={"tag_id": s.tag["Local outing"], "amount": 900}, expect=200)).json()
+        first = (await api.put("/budgets", as_=s.fin["auth"], json={"tag_id": s.tag["Local outing"], "amount": 800}, expect=200)).json()
+        again = (await api.put("/budgets", as_=s.fin["auth"], json={"tag_id": s.tag["Local outing"], "amount": 900}, expect=200)).json()
         assert first["id"] == again["id"] and again["amount"] == 900.0
 
     async def test_super_admin_must_name_entity(self, api, s):
@@ -454,7 +454,7 @@ class TestClaimsApi:
         await api.claim(s.samrat["auth"], expect=400, expense_date=days_ago(-1), **base)
         await api.claim(s.samrat["auth"], expect=400, expense_date=days_ago(31), **base)
         await api.claim(s.samrat["auth"], expense_date=days_ago(30), **base)
-        await api.put("/business-rules", as_=s.admin["auth"], json={
+        await api.put("/business-rules", as_=s.admin["auth"], params={"entity_id": s.A["id"]}, json={
             "claim_within_days": None, "block_future_dates": False,
             "allow_partial_approval": True, "require_comment_for_partial_revision_reject": True}, expect=200)
         await api.claim(s.samrat["auth"], expense_date=days_ago(400), **base)

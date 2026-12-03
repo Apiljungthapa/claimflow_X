@@ -1,7 +1,9 @@
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, ConfigDict, EmailStr, Field, field_validator, model_validator
+from typing import Literal
+
+from pydantic import BaseModel, ConfigDict, EmailStr, Field, computed_field, field_validator, model_validator
 
 from app.modules.auth.models import Role
 
@@ -32,6 +34,14 @@ class UserOut(BaseModel):
     reporting_manager_id: uuid.UUID | None = None
     must_change_password: bool = False
     last_login_at: datetime | None = None
+
+    @computed_field(
+        description="Which home screen the app opens after login: SUPER_ADMIN -> super_admin "
+        "(GET /dashboard/super-admin); everyone else -> employee (GET /dashboard/employee)"
+    )
+    @property
+    def dashboard(self) -> Literal["super_admin", "employee"]:
+        return "super_admin" if self.role == Role.SUPER_ADMIN else "employee"
 
 
 class TokenResponse(BaseModel):

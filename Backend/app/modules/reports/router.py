@@ -22,7 +22,7 @@ from app.shared.utils import Page, PageParamsDep
 router = APIRouter(prefix="/reports/participant-budgets", tags=["Report: Participants & Budgets"])
 
 # Super admin: every entity (or ?entity_id=). Admin / finance: their own entity only.
-ReportViewer = Annotated[User, Depends(require_roles(Role.SUPER_ADMIN, Role.ADMIN, Role.FINANCE))]
+ReportViewer = Annotated[User, Depends(require_roles(Role.SUPER_ADMIN, Role.FINANCE))]
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 
 

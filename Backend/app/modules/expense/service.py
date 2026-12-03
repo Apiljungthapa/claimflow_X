@@ -15,6 +15,8 @@ from app.modules.entities.models import Entity
 from app.modules.expense.models import (
     BudgetType,
     CategoryEntity,
+    ClaimAction,
+    ClaimActivity,
     ClaimStatus,
     ExpenseCategory,
     ExpenseClaim,
@@ -113,7 +115,7 @@ class CategoryService:
 
     # ------------------------------------------------------------- reads
     async def list(self, *, include_inactive: bool) -> list[CategoryOut]:
-        include_inactive = include_inactive and self.actor.role in (Role.SUPER_ADMIN, Role.ADMIN, Role.FINANCE)
+        include_inactive = include_inactive and self.actor.role in (Role.SUPER_ADMIN, Role.FINANCE)
         stmt = select(ExpenseCategory.id).order_by(ExpenseCategory.name)
         if not is_super_admin(self.actor):
             stmt = stmt.join(CategoryEntity, CategoryEntity.category_id == ExpenseCategory.id).where(
@@ -484,6 +486,8 @@ class ClaimService:
             form_values=form_values,
         )
         self.db.add(claim)
+        await self.db.flush()
+        self.db.add(ClaimActivity(claim_id=claim.id, actor_id=self.actor.id, action=ClaimAction.SUBMITTED))
         await self.db.commit()
         await self.db.refresh(claim)
         logger.info("claim_submitted id=%s by=%s amount=%s event=%s", claim.id, self.actor.id, claim.amount, claim.event_id)
@@ -494,7 +498,7 @@ class ClaimService:
         if claim is None:
             raise NotFoundError("Claim not found")
         if claim.claimant_id != self.actor.id:
-            staff = self.actor.role in (Role.SUPER_ADMIN, Role.ADMIN, Role.FINANCE)
+            staff = self.actor.role in (Role.SUPER_ADMIN, Role.FINANCE)
             if not staff or (not is_super_admin(self.actor) and claim.entity_id != scoped_entity_id(self.actor)):
                 raise NotFoundError("Claim not found")
         return ClaimOut.model_validate(claim)
@@ -515,6 +519,11 @@ class ClaimService:
         result = evaluate(compiled, data.form_values or {}, context)
         if not result.valid:
             raise FormValidationError(details=[e.model_dump() for e in result.errors])
+        from app.modules.new_claim.service import check_participant_rows  # new_claim imports expense
+
+        team_errors = await check_participant_rows(self.db, entity_id, compiled.fields, result.values)
+        if team_errors:
+            raise FormValidationError(details=team_errors)
 
         amount = data.amount
         if compiled.claim_amount_key:

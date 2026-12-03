@@ -166,6 +166,11 @@ class UserManagementService:
         if changes.get("reporting_manager_id"):
             await self._validate_manager(changes["reporting_manager_id"], entity_id=new_entity_id, user_id=user.id)
 
+        if entity_changed or new_role != user.role:
+            from app.modules.teams.service import detach_user  # teams imports users' models
+
+            await detach_user(self.db, user, entity_id=new_entity_id, role=new_role)
+
         for field in ("full_name", "job_title", "role", "reporting_manager_id", "is_active"):
             if field in changes:
                 setattr(user, field, changes[field])

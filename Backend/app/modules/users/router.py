@@ -60,7 +60,7 @@ async def manager_options(
 
 
 # --- CRUD
-@router.get("", response_model=Page[UserDetailOut], summary="List users (admin: own entity only)")
+@router.get("", response_model=Page[UserDetailOut], summary="List users")
 async def list_users(
     service: Service,
     params: PageParamsDep,

@@ -28,8 +28,8 @@ from app.shared.utils import Page, PageParams, like_pattern
 
 logger = logging.getLogger(__name__)
 
-EVENT_ORGANISER_ROLES = (Role.MANAGER, Role.FINANCE, Role.ADMIN, Role.SUPER_ADMIN)
-BUDGET_ROLES = (Role.FINANCE, Role.ADMIN, Role.SUPER_ADMIN)
+EVENT_ORGANISER_ROLES = (Role.MANAGER, Role.FINANCE, Role.SUPER_ADMIN)
+BUDGET_ROLES = (Role.FINANCE, Role.SUPER_ADMIN)
 
 
 async def resolve_entity(db: AsyncSession, actor: User, requested: uuid.UUID | None) -> uuid.UUID:
@@ -184,8 +184,8 @@ class EventService:
     async def _get_editable(self, event_id: uuid.UUID) -> Event:
         event = await self._load(event_id)
         self._ensure_visible(event)
-        if self.actor.role not in (Role.ADMIN, Role.SUPER_ADMIN) and event.created_by_id != self.actor.id:
-            raise ForbiddenError("Only the organiser or an admin can edit this event")
+        if self.actor.role != Role.SUPER_ADMIN and event.created_by_id != self.actor.id:
+            raise ForbiddenError("Only the organiser or a super admin can edit this event")
         return event
 
     async def _ensure_active_tag(self, tag_id: uuid.UUID, entity_id: uuid.UUID) -> None:
@@ -235,7 +235,7 @@ class EventService:
 
 
 class TagBudgetService:
-    """Budget for an entity + tag (per person or per event, from the category). Finance, admin (own entity), super admin."""
+    """Budget for an entity + tag (per person or per event, from the category). Finance, super admin."""
 
     def __init__(self, db: AsyncSession, actor: User):
         self.db = db

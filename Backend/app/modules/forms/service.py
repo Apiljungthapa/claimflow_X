@@ -44,9 +44,10 @@ FIELD_TYPES = [
     FieldTypeInfo(type=FieldType.PARTICIPANT_COUNT, label="Participant count", icon="Ppl", has_value=True,
                   settings=INPUT + ["min_value", "max_value"]),
     FieldTypeInfo(type=FieldType.PARTICIPANT_AMOUNTS, label="Participant amounts", icon="Split", has_value=True,
-                  settings=INPUT, derived_variables=["{key}_count", "{key}_total"]),
+                  settings=INPUT + ["team_picker", "total_must_match_claim_amount", "duplicate_check_field"],
+                  derived_variables=["{key}_count", "{key}_total"]),
     FieldTypeInfo(type=FieldType.CALCULATED, label="Calculated", icon="fx", has_value=True,
-                  settings=COMMON + ["formula", "result_type"]),
+                  settings=COMMON + ["formula", "result_type", "is_claim_amount"]),
     FieldTypeInfo(type=FieldType.SECTION, label="Section heading", icon="—", has_value=False, settings=COMMON + ["content"]),
     FieldTypeInfo(type=FieldType.EXPENSE_TABLE, label="Expense details table", icon="Tbl", has_value=True,
                   settings=INPUT + ["columns", "min_rows", "max_rows", "total_must_match_claim_amount"],
@@ -202,7 +203,7 @@ class FormService:
 
     # ------------------------------------------------------------ helpers
     def _ensure_staff(self) -> None:
-        if self.actor.role not in (Role.SUPER_ADMIN, Role.ADMIN, Role.FINANCE):
+        if self.actor.role not in (Role.SUPER_ADMIN, Role.FINANCE):
             raise ForbiddenError()
 
     async def _category_visible(self, category_id: uuid.UUID) -> ExpenseCategory:

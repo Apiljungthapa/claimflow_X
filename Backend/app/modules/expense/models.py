@@ -11,7 +11,9 @@ from sqlalchemy import (
     Enum,
     ForeignKey,
     Index,
+    Integer,
     Numeric,
+    Sequence,
     String,
     func,
 )
@@ -150,6 +152,9 @@ class ClaimStatus(str, enum.Enum):
     PAID = "PAID"
 
 
+CLAIM_NO_SEQ = Sequence("expense_claim_no_seq", start=1001)
+
+
 class ExpenseClaim(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "expense_claims"
     __table_args__ = (
@@ -157,6 +162,10 @@ class ExpenseClaim(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint("approved_amount IS NULL OR approved_amount >= 0", name="approved_amount_non_negative"),
     )
 
+    # Human-friendly number shown as XP-1001, XP-1002, ...
+    claim_no: Mapped[int] = mapped_column(
+        Integer, CLAIM_NO_SEQ, server_default=CLAIM_NO_SEQ.next_value(), unique=True, nullable=False
+    )
     claimant_id: Mapped[uuid.UUID] = mapped_column(
         UUID(as_uuid=True), ForeignKey("users.id", ondelete="RESTRICT"), index=True, nullable=False
     )
@@ -194,3 +203,42 @@ class ExpenseClaim(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         UUID(as_uuid=True), ForeignKey("form_versions.id", ondelete="RESTRICT"), index=True
     )
     form_values: Mapped[dict | None] = mapped_column(JSONB)
+
+    @property
+    def reference(self) -> str:
+        return f"XP-{self.claim_no}"
+
+
+class ClaimAction(str, enum.Enum):
+    SUBMITTED = "SUBMITTED"
+    RESUBMITTED = "RESUBMITTED"
+    APPROVED = "APPROVED"
+    PARTIALLY_APPROVED = "PARTIALLY_APPROVED"
+    REVISION_REQUESTED = "REVISION_REQUESTED"
+    REJECTED = "REJECTED"
+    FINANCE_VERIFIED = "FINANCE_VERIFIED"
+    POSTED_TO_TIGG = "POSTED_TO_TIGG"
+    PAID = "PAID"
+
+
+class ClaimActivity(UUIDPrimaryKeyMixin, Base):
+    """Audit log: one row per thing that happened to a claim (who, what, when)."""
+
+    __tablename__ = "claim_activities"
+
+    claim_id: Mapped[uuid.UUID] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("expense_claims.id", ondelete="CASCADE"), index=True, nullable=False
+    )
+    actor_id: Mapped[uuid.UUID | None] = mapped_column(
+        UUID(as_uuid=True), ForeignKey("users.id", ondelete="SET NULL"), index=True
+    )
+    action: Mapped[ClaimAction] = mapped_column(
+        Enum(ClaimAction, name="claim_action", native_enum=False, length=30), nullable=False
+    )
+    note: Mapped[str | None] = mapped_column(String(1000))
+    created_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now(), index=True, nullable=False
+    )
+
+    claim: Mapped[ExpenseClaim] = relationship(lazy="raise")
+    actor: Mapped["User | None"] = relationship("User", lazy="raise")  # noqa: F821
